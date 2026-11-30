@@ -71,8 +71,8 @@ const AuthenticatedApp = () => {
             {/* Perfil do próprio usuário: todos os perfis, inclusive Inspetor. */}
             <Route path="/perfil" element={<Profile />} />
 
-            {/* Páginas gerais: todos os perfis exceto Inspetor (que só
-                acessa Não Conformidades e Ações). */}
+            {/* Páginas gerais: todos os perfis; o Inspetor entra por herdar a
+                visibilidade do Editor (roleCanSee), sem ganhar canEdit. */}
             <Route element={<RoleRoute allow={GENERAL_ROLES} />}>
               <Route path="/mapa" element={<MapPage />} />
               <Route path="/quadros" element={<PanelList />} />

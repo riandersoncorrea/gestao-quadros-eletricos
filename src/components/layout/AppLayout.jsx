@@ -28,7 +28,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import logoSistema from "@/assets/logo-sistema.png";
 import logoGerencia from "@/assets/sao-luis-efc-logo.png";
-import { ROLE_LABEL } from "@/auth/roles";
+import { ROLE_LABEL, roleCanSee } from "@/auth/roles";
 import { UnitScopeProvider, useUnitScope } from "@/hooks/useUnitScope";
 import { UnitSelector, ReadOnlyUnitBanner } from "@/components/unit/UnitSelector";
 
@@ -65,7 +65,9 @@ function AppLayoutContent() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const userRole = user?.role || "viewer";
 
-  const filteredNav = NAV_ITEMS.filter((item) => item.roles.includes(userRole));
+  // Uma única lista: o Inspetor herda as abas do Editor (roleCanSee), sem
+  // duplicar itens e mantendo a ordem de NAV_ITEMS.
+  const filteredNav = NAV_ITEMS.filter((item) => roleCanSee(item.roles, userRole));
 
   const { data: pendingCount = 0 } = useQuery({
     queryKey: ["pending-users-count"],
