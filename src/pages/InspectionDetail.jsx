@@ -16,6 +16,7 @@ import { useUnitScope } from "@/hooks/useUnitScope";
 import { UnitMismatchNotice, isUnitMismatchError } from "@/components/unit/UnitScopeNotices";
 import { useInExecutionActionsByPanel } from "@/hooks/useInExecutionActions";
 import ChecklistActionTreatment from "@/components/actions/ChecklistActionTreatment";
+import { StoredThermographyClassification } from "@/components/thermography/ThermographyClassification";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft, CheckCircle2, AlertTriangle, XCircle, User, Calendar, Trash2, Gauge, Thermometer, FileWarning, Activity, Siren, Printer } from "lucide-react";
@@ -296,7 +297,7 @@ export default function InspectionDetail() {
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-muted/50"><tr className="text-left [&>th]:px-3 [&>th]:py-2 [&>th]:font-medium">
-                <th>Equipamento</th><th>Ponto</th><th>Temp.</th><th>Ambiente</th><th>ΔT</th><th>Crit.</th><th>Diagnóstico</th>
+                <th>Equipamento</th><th>Ponto</th><th>Temp.</th><th>Ambiente</th><th>ΔT</th><th>Classificação</th><th>Diagnóstico</th>
               </tr></thead>
               <tbody className="[&>tr]:border-t [&>tr>td]:px-3 [&>tr>td]:py-2">
                 {thermography.map((t) => (
@@ -306,7 +307,7 @@ export default function InspectionDetail() {
                     <td className="font-mono">{t.temperatura != null ? `${t.temperatura} °C` : "—"}</td>
                     <td className="font-mono">{t.temperatura_ambiente != null ? `${t.temperatura_ambiente} °C` : "—"}</td>
                     <td className="font-mono">{t.delta_t != null ? `${t.delta_t} °C` : "—"}</td>
-                    <td>{t.criticidade || "—"}</td>
+                    <td><StoredThermographyClassification row={t} /></td>
                     <td>{t.diagnostico || "—"}</td>
                   </tr>
                 ))}

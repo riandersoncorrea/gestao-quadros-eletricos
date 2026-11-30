@@ -30,6 +30,8 @@ import {
   browserDraftStorage, inspectionDraftKey,
 } from "@/domain/inspectionDraft";
 import { resizeImageIfNeeded } from "@/utils/imageProcessing";
+import { classifyThermographyPoint } from "@/domain/thermographyPriority";
+import ThermographyClassification, { formatDeltaT } from "@/components/thermography/ThermographyClassification";
 
 const RESP = [
   { v: "conforme", label: "Conforme", cls: "bg-secondary text-white border-secondary" },
@@ -46,7 +48,6 @@ const MEAS_CAT = [
   { v: "isolacao", label: "Resistência de isolação", units: ["MΩ", "GΩ"] },
   { v: "outro", label: "Outro", units: ["V", "A", "°C", "%"] },
 ];
-const CRIT = ["A", "B", "C", "D"];
 const FREQ_MONTHS = { mensal: 1, trimestral: 3, semestral: 6, anual: 12 };
 const SEV = [
   { v: "baixa", label: "Baixa" },
@@ -73,7 +74,7 @@ function autoResultado(valor, min, max) {
 }
 
 const emptyMeas = () => ({ categoria: "", parametro: "", valor: "", unidade: "", instrumento: "", limite_min: "", limite_max: "", resultado: "", observacao: "" });
-const emptyThermo = () => ({ equipamento: "", ponto: "", temperatura: "", temperatura_ambiente: "", instrumento: "", criticidade: "", diagnostico: "", observacao: "", imagem_url: "", imagem_termografica_url: "" });
+const emptyThermo = () => ({ equipamento: "", ponto: "", temperatura: "", temperatura_ambiente: "", instrumento: "", diagnostico: "", observacao: "", imagem_url: "", imagem_termografica_url: "" });
 
 // Rascunho local do checklist novo: um por USUÁRIO e UNIDADE (aparelho
 // compartilhado não mostra o rascunho de outra pessoa nem de outra unidade);
@@ -725,11 +726,13 @@ export default function InspectionForm() {
             <CardContent className="space-y-4">
               {thermography.length === 0 && <p className="text-sm text-muted-foreground">Nenhum ponto registrado.</p>}
               {thermography.map((t, i) => {
-                const dt = t.temperatura !== "" && t.temperatura_ambiente !== "" ? (Number(t.temperatura) - Number(t.temperatura_ambiente)).toFixed(1) : null;
+                // Prioridade/risco/ação recalculados a cada render a partir das
+                // temperaturas (regra única em domain/thermographyPriority).
+                const classification = classifyThermographyPoint(t);
                 return (
                   <div key={i} className="rounded-lg border border-border p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-muted-foreground">Ponto {i + 1}{dt != null && ` · ΔT ${dt} °C`}</span>
+                      <span className="text-xs font-medium text-muted-foreground">Ponto {i + 1}</span>
                       <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive"
                         onClick={() => setThermography((arr) => arr.filter((_, x) => x !== i))}>
                         <Trash2 className="h-3.5 w-3.5" />
@@ -741,20 +744,20 @@ export default function InspectionForm() {
                       <Input placeholder="Ponto (ex: borne L1)" value={t.ponto}
                         onChange={(e) => setThermography((arr) => arr.map((x, xi) => xi === i ? { ...x, ponto: e.target.value } : x))} />
                     </div>
+                    <p className="text-xs font-semibold text-foreground pt-1">Medição</p>
                     <div className="grid gap-2 sm:grid-cols-3">
-                      <Input type="number" step="any" placeholder="Temp. medida (°C)" value={t.temperatura}
+                      <Input type="number" step="any" placeholder="Temp. medida (°C)" aria-label="Temperatura medida (°C)" value={t.temperatura}
                         onChange={(e) => setThermography((arr) => arr.map((x, xi) => xi === i ? { ...x, temperatura: e.target.value } : x))} />
-                      <Input type="number" step="any" placeholder="Temp. ambiente (°C)" value={t.temperatura_ambiente}
+                      <Input type="number" step="any" placeholder="Temp. ambiente (°C)" aria-label="Temperatura ambiente (°C)" value={t.temperatura_ambiente}
                         onChange={(e) => setThermography((arr) => arr.map((x, xi) => xi === i ? { ...x, temperatura_ambiente: e.target.value } : x))} />
-                      <Select value={t.criticidade || "__none__"} onValueChange={(v) => setThermography((arr) => arr.map((x, xi) => xi === i ? { ...x, criticidade: v === "__none__" ? "" : v } : x))}>
-                        <SelectTrigger><SelectValue placeholder="Criticidade" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none__">—</SelectItem>
-                          {CRIT.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                      <div className="flex h-9 items-center rounded-md border border-border bg-muted/40 px-3 text-sm" aria-label="ΔT calculado">
+                        <span className="text-muted-foreground mr-1.5">ΔT</span>
+                        <span className="font-mono">{formatDeltaT(classification.deltaT)}</span>
+                      </div>
                     </div>
-                    <Input placeholder="Diagnóstico" value={t.diagnostico}
+                    <ThermographyClassification result={classification} />
+                    <p className="text-xs font-semibold text-foreground pt-1">Diagnóstico técnico</p>
+                    <Input placeholder="Diagnóstico (descrição técnica do inspetor)" value={t.diagnostico}
                       onChange={(e) => setThermography((arr) => arr.map((x, xi) => xi === i ? { ...x, diagnostico: e.target.value } : x))} />
                     <div className="flex flex-wrap items-center gap-3">
                       <Input className="flex-1 min-w-[200px]" placeholder="Observação" value={t.observacao}
