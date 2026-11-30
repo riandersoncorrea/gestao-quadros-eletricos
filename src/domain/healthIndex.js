@@ -135,11 +135,21 @@ export function analysisFlags({ responses = [], measurements = [], thermography 
       `Medição fora do limite: ${m.categoria}${m.parametro ? " " + m.parametro : ""} = ${m.valor ?? "?"} ${m.unidade || ""}`);
   }
 
+  // No máximo UM alerta por ponto. Registros antigos: criticidade A/B (regra
+  // original, inalterada — tem precedência). Pontos novos (0038, sem
+  // criticidade): Prioridade 1 → crítico, 2 → relevante; 3 e 4 sem alerta.
+  // Só alertas: a pontuação da dimensão Termografia (dimensionScores) não lê
+  // a prioridade — sem equivalência numérica com A–D.
   for (const t of thermography) {
+    const prioridade = t.criticidade ? null : Number(t.prioridade);
     if (t.criticidade === "A") add("termo_critico", "Termografia", "critica",
       `Ponto quente crítico: ${t.equipamento || ""} ${t.ponto || ""}${t.delta_t != null ? ` (ΔT ${t.delta_t} °C)` : ""}`.trim());
     else if (t.criticidade === "B") add("termo_alto", "Termografia", "alta",
       `Ponto quente relevante: ${t.equipamento || ""} ${t.ponto || ""}`.trim());
+    else if (prioridade === 1) add("termo_critico", "Termografia", "critica",
+      `Ponto quente crítico: ${t.equipamento || ""} ${t.ponto || ""} (${t.delta_t != null ? `ΔT ${t.delta_t} °C · ` : ""}Prioridade 1)`.replace(/\s+\(/, " (").trim());
+    else if (prioridade === 2) add("termo_alto", "Termografia", "alta",
+      `Ponto quente relevante: ${t.equipamento || ""} ${t.ponto || ""} (Prioridade 2)`.replace(/\s+\(/, " (").trim());
   }
 
   return flags;

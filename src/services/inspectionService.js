@@ -8,6 +8,7 @@ import { responsiblesForSite } from "@/domain/siteResponsibles";
 import { isOpenAction } from "@/domain/actionRules";
 import { SAFETY_FORM_CODES } from "@/domain/safetyFormExport";
 import { wetAreaRecordError } from "@/domain/wetAreaRecord";
+import { thermographyComputedFields } from "@/domain/thermographyPriority";
 import { assertRecordInActiveUnit, assertPanelWritable } from "@/services/unitScopeService";
 
 const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
@@ -170,16 +171,14 @@ export async function createInspection({ header, responses, measurements, thermo
       ponto: t.ponto || null,
       temperatura: num(t.temperatura),
       temperatura_ambiente: num(t.temperatura_ambiente),
-      delta_t:
-        t.temperatura !== "" && t.temperatura_ambiente !== ""
-          ? Number(t.temperatura) - Number(t.temperatura_ambiente)
-          : null,
       instrumento: t.instrumento || null,
       imagem_url: t.imagem_url || null,
       imagem_termografica_url: t.imagem_termografica_url || null,
       observacao: t.observacao || null,
       diagnostico: t.diagnostico || null,
-      criticidade: t.criticidade || null,
+      // delta_t, prioridade (1–4, automática pelo ΔT) e criticidade (null:
+      // a escala A/B/C/D manual fica só nos registros antigos).
+      ...thermographyComputedFields(t),
     }));
   await inspectionRepository.insertThermography(thermoRows);
 
