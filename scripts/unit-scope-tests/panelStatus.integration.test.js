@@ -25,7 +25,8 @@ import { fetchIntelligentAnalysisRaw, computeIntelligentAnalysis } from "@/servi
 import { fetchInterdictionReport } from "@/services/interdictionReportService";
 import { fetchSpatialData, setPanelCoordinates } from "@/services/mapService";
 import { fetchChecklistCoverageData } from "@/services/checklistCoverageService";
-import { buildPanelsWithoutChecklistReport } from "@/domain/panelsWithoutChecklistReport";
+import { buildPanelsWithoutChecklistReport, FILTER_ALL } from "@/domain/panelsWithoutChecklistReport";
+import { DEFAULT_INVENTORY_STATUS_FILTER, reportStatusFromInventory } from "@/domain/inventoryFilters";
 import { planInspectionRoute } from "@/domain/inspectionRoute";
 import { isOpenNonconformity, isCorrectedNonconformity } from "@/domain/nonconformityRules";
 import { isOpenAction } from "@/domain/actionRules";
@@ -225,6 +226,45 @@ test("Quadros sem checklist: só elegíveis (inativo não infla o relatório)", 
   assert.deepEqual(ids(data.panels), ["p-ativo", "p-manut"]);
   const rep = buildPanelsWithoutChecklistReport({ ...data, hierarchy: {}, unidades: units, filters: {} });
   assert.deepEqual(rep.rows.map((r) => r.id), ["p-manut"]);
+});
+
+// Status inicial do relatório a partir do que o Inventário passa — mesma regra
+// de components/panels/PanelsWithoutChecklistDialog.jsx (sem alteração):
+// fora de ativo/manutenção, o relatório abre em "Todos Status".
+const reportInitialStatus = (fromInventory) => (OPERATIONAL_PANEL_STATUSES.includes(fromInventory) ? fromInventory : FILTER_ALL);
+const coverageReport = (data, status) => buildPanelsWithoutChecklistReport({ ...data, hierarchy: {}, unidades: units, filters: { status } });
+
+test("Quadros sem checklist aberto pelo Inventário (filtro padrão Ativo): considera ativo + manutenção", async () => {
+  const data = await fetchChecklistCoverageData();
+  const status = reportInitialStatus(reportStatusFromInventory(DEFAULT_INVENTORY_STATUS_FILTER));
+  assert.equal(status, FILTER_ALL);
+  const rep = coverageReport(data, status);
+  assert.equal(rep.totalNoRecorte, 2, "p-ativo e p-manut no recorte");
+  assert.deepEqual(rep.rows.map((r) => r.id), ["p-manut"], "o quadro em manutenção sem checklist aparece");
+  // Antes do ajuste o relatório herdava "ativo" e escondia o quadro em manutenção:
+  assert.deepEqual(coverageReport(data, "ativo").rows, []);
+});
+
+test("Quadros sem checklist pelo Inventário: inativos continuam excluídos (inclusive com o Inventário em 'Inativo')", async () => {
+  const data = await fetchChecklistCoverageData();
+  for (const inventario of [DEFAULT_INVENTORY_STATUS_FILTER, "inativo", OPERATIONAL_FILTER, "all"]) {
+    const rep = coverageReport(data, reportInitialStatus(reportStatusFromInventory(inventario)));
+    const noRecorte = data.panels.filter((p) => rep.rows.some((r) => r.id === p.id));
+    assert.ok(noRecorte.every((p) => p.status !== "inativo"), inventario);
+    assert.ok(!rep.rows.some((r) => ["p-0000", "p-inativo2"].includes(r.id)), inventario);
+    assert.equal(rep.totalNoRecorte, 2, inventario);
+  }
+});
+
+test("Quadros sem checklist pelo Inventário: o usuário troca o filtro manualmente no relatório", async () => {
+  const data = await fetchChecklistCoverageData();
+  // abre em "Todos Status"; depois o usuário escolhe cada opção do relatório
+  assert.deepEqual(coverageReport(data, "ativo").rows.map((r) => r.id), []);
+  assert.equal(coverageReport(data, "ativo").totalNoRecorte, 1);
+  assert.deepEqual(coverageReport(data, "manutencao").rows.map((r) => r.id), ["p-manut"]);
+  assert.deepEqual(coverageReport(data, FILTER_ALL).rows.map((r) => r.id), ["p-manut"]);
+  // Inventário em "Manutenção" continua abrindo o relatório em "Manutenção"
+  assert.equal(reportInitialStatus(reportStatusFromInventory("manutencao")), "manutencao");
 });
 
 // --- Análise Inteligente --------------------------------------------------------------

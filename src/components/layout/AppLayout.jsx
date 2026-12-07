@@ -31,11 +31,12 @@ import logoGerencia from "@/assets/sao-luis-efc-logo.png";
 import { ROLE_LABEL, roleCanSee } from "@/auth/roles";
 import { UnitScopeProvider, useUnitScope } from "@/hooks/useUnitScope";
 import { UnitSelector, ReadOnlyUnitBanner } from "@/components/unit/UnitSelector";
+import { INVENTORY_MENU_NAV_STATE } from "@/domain/inventoryFilters";
 
 const NAV_ITEMS = [
   { path: "/", icon: LayoutDashboard, label: "Painel", roles: ["admin", "viewer"] },
   { path: "/mapa", icon: Map, label: "Mapa", roles: ["admin", "editor", "viewer"] },
-  { path: "/inventario", icon: ClipboardList, label: "Inventário", roles: ["admin", "editor", "viewer"] },
+  { path: "/inventario", icon: ClipboardList, label: "Inventário", roles: ["admin", "editor", "viewer"], state: INVENTORY_MENU_NAV_STATE },
   { path: "/inspecoes", icon: ClipboardCheck, label: "Checklists", roles: ["admin", "editor", "viewer"] },
   { path: "/nao-conformidades", icon: FileWarning, label: "Não Conformidades", roles: ["admin", "viewer", "inspetor"] },
   { path: "/acoes", icon: ListChecks, label: "Ações", roles: ["admin", "viewer", "inspetor"] },
@@ -109,6 +110,7 @@ function AppLayoutContent() {
               <Link
                 key={item.path}
                 to={item.path}
+                state={item.state}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
                   isActive
@@ -199,6 +201,7 @@ function AppLayoutContent() {
                   <Link
                     key={item.path}
                     to={item.path}
+                    state={item.state}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
                       "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
