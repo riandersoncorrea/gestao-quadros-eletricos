@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { ElectricalPanel, fetchHierarchy } from "@/services/panelService";
 import { appUrl } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { useUnitScope } from "@/hooks/useUnitScope";
 import { ReadOnlyActionButton, panelCreationMessage } from "@/components/unit/UnitScopeNotices";
 import { unitFileName } from "@/domain/unitScope";
 import { OPERATIONAL_FILTER, matchesPanelStatusFilter } from "@/domain/panelStatus";
+import { initialInventoryStatusFilter, inventoryStatusAfterNavigation, reportStatusFromInventory } from "@/domain/inventoryFilters";
 import { format, parseISO } from "date-fns";
 import {
   Plus, Search, Zap, MapPin, Calendar, Eye, Pencil, Trash2, QrCode, FileSpreadsheet, ClipboardX
@@ -66,11 +67,19 @@ export default function InventoryList() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
-  // ?status=operacionais (card "Quadros críticos" do Dashboard): só ativos e
-  // em manutenção, para a lista bater com o card. Padrão: todos os status.
-  const [statusFilter, setStatusFilter] = useState(
-    searchParams.get("status") === OPERATIONAL_FILTER ? OPERATIONAL_FILTER : "all"
-  );
+  // Abre sempre em "Ativo" (domain/inventoryFilters.js). Estado só desta
+  // página, sem persistência: sair e voltar, trocar de unidade ou recarregar
+  // remonta a página e o filtro volta a "Ativo". Exceção:
+  // ?status=operacionais (card "Quadros críticos" do Dashboard) abre em
+  // ativos + manutenção, para a lista bater com o card.
+  const [statusFilter, setStatusFilter] = useState(() => initialInventoryStatusFilter(searchParams.get("status")));
+  // Clique em "Inventário" no menu estando já nesta página: a página não
+  // remonta, então a marca de navegação do menu volta o status a "Ativo"
+  // (os filtros de saúde e criticidade já voltam sozinhos, pois vêm da URL).
+  const location = useLocation();
+  React.useEffect(() => {
+    setStatusFilter((current) => inventoryStatusAfterNavigation(current, location.state));
+  }, [location.key, location.state]);
   const [localidadeFilter, setLocalidadeFilter] = useState("all");
   const [qrPanel, setQrPanel] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
@@ -258,9 +267,11 @@ export default function InventoryList() {
           <CardContent className="flex flex-col items-center justify-center py-16 gap-3">
             <Zap className="h-10 w-10 text-muted-foreground/30" />
             <p className="text-muted-foreground text-sm">
-              {search || statusFilter !== "all" || localidadeFilter !== "all" || healthFilter !== "all" || critFilter !== "all" ? "Nenhum resultado encontrado" : "Nenhum quadro no inventário"}
+              {/* Pelo total carregado, não pelos filtros: com o filtro
+                  padrão "Ativo", inventário vazio ainda é "nenhum quadro". */}
+              {panels.length > 0 ? "Nenhum resultado encontrado" : "Nenhum quadro no inventário"}
             </p>
-            {canCreate && !search && statusFilter === "all" && localidadeFilter === "all" && healthFilter === "all" && critFilter === "all" && (
+            {canCreate && panels.length === 0 && (
               <Link to="/inventario/novo"><Button size="sm" className="gap-2 mt-1"><Plus className="h-4 w-4" />Cadastrar primeiro quadro</Button></Link>
             )}
           </CardContent>
@@ -388,7 +399,7 @@ export default function InventoryList() {
         open={noChecklistOpen}
         onOpenChange={setNoChecklistOpen}
         hierarchy={hierarchy}
-        initialFilters={{ localidadeId: localidadeFilter, status: statusFilter }}
+        initialFilters={{ localidadeId: localidadeFilter, status: reportStatusFromInventory(statusFilter) }}
       />
 
       {/* Delete Dialog */}
