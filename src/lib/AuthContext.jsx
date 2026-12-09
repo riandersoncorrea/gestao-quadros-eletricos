@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
 import { getCurrentUser, onAuthStateChange, signOut } from '@/auth/authService';
+import { startAuthSession } from '@/auth/authSessionController';
 
 const AuthContext = createContext();
 
@@ -41,25 +42,19 @@ export const AuthProvider = ({ children }) => {
     return nextUser;
   }, []);
 
-  useEffect(() => {
-    let active = true;
-
-    const refresh = async () => {
-      const nextUser = await getCurrentUser();
-      if (!active) return;
+  // Carga inicial + eventos de auth. O ouvinte não consulta a sessão dentro
+  // do evento (isso travava a abertura com sessão expirada em
+  // "Carregando..."): ver src/auth/authSessionController.js.
+  useEffect(() => startAuthSession({
+    loadUser: getCurrentUser,
+    subscribe: onAuthStateChange,
+    onUser: (nextUser) => {
       setUser((prev) => (sameUser(prev, nextUser) ? prev : nextUser));
       setIsAuthenticated(!!nextUser);
-      setIsLoadingAuth(false);
-    };
-
-    refresh();
-    const unsubscribe = onAuthStateChange(refresh);
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
+    },
+    onReady: () => setIsLoadingAuth(false),
+    onError: (error) => console.error('Falha ao carregar a sessão:', error),
+  }), []);
 
   const logout = useCallback(async () => {
     await signOut();
