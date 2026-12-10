@@ -93,6 +93,33 @@ export function allowedStart(calendar, n) {
   return n === 1 ? calendar.dataBase : addDays(originalDate(calendar, n - 1), 1);
 }
 
+/**
+ * Menor n ≥ 1 com P(n) ≥ isoDate, em tempo constante (sem percorrer os
+ * ciclos). Dia/semana: conta exata. Mês/ano: estimativa pelo número de
+ * meses, mais no máximo um ajuste pela convenção do último dia do mês.
+ * Pode devolver um n cuja data original fique fora da faixa do domínio; o
+ * RangeError só aparece quando alguém calcular essa data.
+ */
+export function firstCycleOnOrAfter(calendar, isoDate) {
+  assertIsoDate(isoDate, "data");
+  const { periodicidade } = calendar;
+  assertPeriodicity(periodicidade);
+  const base = calendar.primeiraDataOriginal;
+  if (isoDate <= base) return 1;
+  const months = periodMonths(periodicidade);
+  if (months == null) {
+    const step = periodicidade.unidade === "semana" ? 7 * periodicidade.quantidade : periodicidade.quantidade;
+    return Math.ceil(daysBetween(base, isoDate) / step) + 1;
+  }
+  const [by, bm] = base.split("-").map(Number);
+  const [y, m] = isoDate.split("-").map(Number);
+  // (n − 1) × meses ≤ diferença de meses: P(n) cai num mês ≤ o mês da data.
+  let n = Math.max(1, Math.floor((y * 12 + m - (by * 12 + bm)) / months) + 1);
+  while (originalDate(calendar, n) < isoDate) n += 1;
+  while (n > 1 && originalDate(calendar, n - 1) >= isoDate) n -= 1;
+  return n;
+}
+
 /** Intervalo real, em dias, entre a data original do ciclo n e a do ciclo n + 1. */
 export function cycleIntervalDays(calendar, n) {
   return daysBetween(originalDate(calendar, n), originalDate(calendar, n + 1));

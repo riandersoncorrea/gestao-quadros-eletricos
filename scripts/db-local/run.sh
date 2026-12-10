@@ -194,6 +194,92 @@ apply supabase/tests/0037_area_molhada_registro_admin.test.sql
 [ "$(fp_sem_0037)" = "$FP37_ANTES" ] || { echo "  FALHA dados mudaram com rollback/reaplicação da 0037"; exit 1; }
 echo "  ok   rollback + reaplicação da 0037 sem alterar dados"
 
+echo "== 0038 (prioridade da termografia — já em produção)"
+apply supabase/migrations/0038_termografia_prioridade.sql
+apply supabase/migrations/0038_termografia_prioridade.sql
+
+echo "== 0039 (Manutenção Preventiva — estrutura, etapa E2)"
+# Seções EXISTENTE e DADOS da conferência: precisam sair idênticas antes e depois.
+check39() { psql_db -tA -F $'\t' -f supabase/tests/0039_preventiva.check.sql | awk -F'\t' '$1 == "EXISTENTE" || $1 == "DADOS"'; }
+novo39() { psql_db -tA -F $'\t' -f supabase/tests/0039_preventiva.check.sql | awk -F'\t' '$1 == "NOVO" || $1 == "REQUISITO"'; }
+C39_ANTES=$(check39)
+[ "$(novo39 | awk -F'\t' '$2 ~ /^tabelas/ {print $3}')" = "0 | 0" ] || { echo "  FALHA objetos preventiva_* já existem antes da 0039"; exit 1; }
+FP39_ANTES=$(fp_todas)
+apply supabase/migrations/0039_preventiva_estrutura.sql
+[ "$(check39)" = "$C39_ANTES" ] || { echo "  FALHA a 0039 alterou objetos ou dados existentes"; diff <(echo "$C39_ANTES") <(check39); exit 1; }
+[ "$(fp_todas)" = "$FP39_ANTES" ] || { echo "  FALHA a 0039 alterou dados existentes"; exit 1; }
+echo "  ok   a 0039 não alterou nenhum objeto (policies, funções, triggers, colunas, privilégios) nem dado existente"
+novo39 | awk -F'\t' '
+  $2 ~ /^tabelas/ && $3 != "6 | 6" { print "  FALHA tabelas/RLS: " $3; bad=1 }
+  $2 ~ /^policies/ && $3 != "15" { print "  FALHA policies: " $3; bad=1 }
+  $2 ~ /^API grava/ && $3 != "false" { print "  FALHA API grava direto"; bad=1 }
+  $2 ~ /^anon/ && $3 != "false" { print "  FALHA anon com privilégio"; bad=1 }
+  $2 ~ /^EFC/ && $3 != "false" { print "  FALHA EFC liberada"; bad=1 }
+  $2 ~ /^gatilhos da 0039/ && $3 != "electrical_panels:trg_preventiva_quadro_unidade" { print "  FALHA gatilho D1: " $3; bad=1 }
+  END { exit bad }' || exit 1
+echo "  ok   conferência pós-aplicação (6 tabelas com RLS, 15 policies, sem gravação direta, EFC false, gatilho D1 só em electrical_panels)"
+apply supabase/tests/0039_preventiva_estrutura.test.sql
+apply supabase/migrations/0039_preventiva_estrutura.sql
+apply supabase/tests/0039_preventiva_estrutura.test.sql
+echo "   compatibilidade 0027–0038 com a 0039:"
+for t in supabase/tests/0027_*.test.sql supabase/tests/0029_*.test.sql supabase/tests/0033_*.test.sql \
+         supabase/tests/0034_*.test.sql supabase/tests/0035_*.test.sql supabase/tests/0036_*.test.sql supabase/tests/0037_*.test.sql; do
+  apply "$t"
+done
+echo "   concorrência real (duas sessões):"
+if out=$(PGBIN="$PGBIN" PGDATABASE_LOCAL="$DB" bash supabase/tests/0039_preventiva_concorrencia.sh 2>&1); then
+  echo "$out" | grep -E '^  (ok|OK)' | sed 's/^/ /'
+else
+  echo "$out" | tail -8; echo "  FALHA concorrência 0039"; exit 1
+fi
+echo "   rollback da 0039 e reaplicação:"
+apply supabase/rollback/0039_preventiva_estrutura.rollback.sql
+[ "$(psql_db -tAc "select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname like 'preventiva\_%'")" = "0" ] \
+  && [ "$(psql_db -tAc "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'preventiva\_%'")" = "0" ] \
+  && [ "$(psql_db -tAc "select count(*) from pg_trigger t join pg_proc f on f.oid = t.tgfoid where f.proname like 'preventiva\_%'")" = "0" ] \
+  || { echo "  FALHA rollback da 0039 deixou objetos"; exit 1; }
+[ "$(check39)" = "$C39_ANTES" ] || { echo "  FALHA rollback da 0039 mudou objetos existentes"; exit 1; }
+echo "  ok   rollback removeu só o que a 0039 criou"
+apply supabase/migrations/0039_preventiva_estrutura.sql
+psql_db -c "insert into public.preventiva_planos (unidade_operacional_id, nome) select id, 'T39 rollback' from public.unidades_operacionais where codigo = 'SLZ'" >/dev/null
+if psql_db -f supabase/rollback/0039_preventiva_estrutura.rollback.sql >/dev/null 2>&1; then
+  echo "  FALHA rollback da 0039 apagou dados sem confirmação"; exit 1
+fi
+echo "  ok   rollback recusado com dados preventivos sem confirmação"
+psql_db -c "delete from public.preventiva_planos where nome = 'T39 rollback'" >/dev/null
+apply supabase/tests/0039_preventiva_estrutura.test.sql
+[ "$(fp_todas)" = "$FP39_ANTES" ] || { echo "  FALHA dados mudaram com rollback/reaplicação da 0039"; exit 1; }
+echo "  ok   rollback + reaplicação da 0039 sem alterar dados"
+echo "   pré-requisito da EFC (D7): a 0039 aborta por inteiro"
+apply supabase/rollback/0039_preventiva_estrutura.rollback.sql
+objetos39() {
+  psql_db -tAc "select (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname like 'preventiva\_%')
+                     + (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'preventiva\_%')
+                     + (select count(*) from pg_trigger t join pg_proc f on f.oid = t.tgfoid where f.proname like 'preventiva\_%')"
+}
+d7() { # $1 = cenário
+  local out
+  if out=$(psql_db -f supabase/migrations/0039_preventiva_estrutura.sql 2>&1); then
+    echo "  FALHA D7 ($1): a 0039 foi aplicada"; exit 1
+  fi
+  echo "$out" | grep -q 'A EFC precisa estar com permite_escrita = false' \
+    || { echo "  FALHA D7 ($1): abortou por outro motivo"; echo "$out" | grep ERROR | head -2; exit 1; }
+  [ "$(objetos39)" = "0" ] || { echo "  FALHA D7 ($1): ficaram objetos preventiva_* depois do aborto"; exit 1; }
+  echo "  ok   D7 ($1): aplicação abortada pelo pré-requisito; nenhum objeto preventiva_* criado"
+}
+[ "$(objetos39)" = "0" ] || { echo "  FALHA D7: objetos preventiva_* antes do teste"; exit 1; }
+psql_db -c "update public.unidades_operacionais set permite_escrita = true where codigo = 'EFC'" >/dev/null
+d7 "EFC com permite_escrita = true"
+psql_db -c "update public.unidades_operacionais set permite_escrita = false where codigo = 'EFC'" >/dev/null
+psql_db -c "update public.unidades_operacionais set codigo = 'EFC_T39_AUSENTE' where codigo = 'EFC'" >/dev/null
+d7 "registro da EFC ausente"
+psql_db -c "update public.unidades_operacionais set codigo = 'EFC' where codigo = 'EFC_T39_AUSENTE'" >/dev/null
+[ "$(psql_db -tAc "select permite_escrita from public.unidades_operacionais where codigo = 'EFC'")" = "f" ] \
+  || { echo "  FALHA D7: EFC não voltou ao estado original"; exit 1; }
+apply supabase/migrations/0039_preventiva_estrutura.sql
+apply supabase/tests/0039_preventiva_estrutura.test.sql
+echo "  ok   EFC restaurada (código EFC, permite_escrita = false); 0039 reaplicada e testada"
+
 echo "== Consultas só leitura (conferência pré-produção e relatórios B1/B2)"
 for q in supabase/tests/0036_vinculos_entre_unidades.check.sql supabase/tests/efc_pendencias_b1_b2.sql \
          supabase/tests/efc_prazos_acoes.report.sql; do

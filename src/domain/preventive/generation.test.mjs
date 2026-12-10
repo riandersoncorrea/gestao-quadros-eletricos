@@ -24,37 +24,37 @@ test("primeira atividade: ciclo 1 com DO = data-base e tolerância fixada na ger
 
 test("conclusão antes da próxima DO: nada absorvido; próxima é a data futura 01/07", () => {
   const r = close("2026-06-20");
-  assert.equal(r.absorvidos.length, 0);
+  assert.equal(r.absorvidos.quantidade, 0);
   assert.equal(r.proxima.dataOriginal, "2026-07-01");
 });
 
 test("DO ≤ E ≤ V: a data ainda é executável e vira a próxima atividade", () => {
   assert.equal(close("2026-07-10").proxima.dataOriginal, "2026-07-01");
-  assert.equal(close("2026-07-10").absorvidos.length, 0);
+  assert.equal(close("2026-07-10").absorvidos.quantidade, 0);
 });
 
 test("E no próprio dia do vencimento da próxima data: não absorve (vencimento inclusivo)", () => {
   const r = close("2026-07-15");
-  assert.equal(r.absorvidos.length, 0);
+  assert.equal(r.absorvidos.quantidade, 0);
   assert.equal(r.proxima.dataOriginal, "2026-07-01");
 });
 
 test("E no dia seguinte ao vencimento: absorve 01/07 e a próxima é 01/08", () => {
   const r = close("2026-07-16");
-  assert.deepEqual(r.absorvidos.map((c) => c.dataOriginal), ["2026-07-01"]);
-  assert.equal(r.absorvidos[0].vencimento, "2026-07-15");
+  assert.deepEqual([...r.absorvidos].map((c) => c.dataOriginal), ["2026-07-01"]);
+  assert.equal(r.absorvidos.ciclo(0).vencimento, "2026-07-15");
   assert.equal(r.proxima.dataOriginal, "2026-08-01");
 });
 
 test("vários ciclos absorvidos de uma vez", () => {
   const r = close("2026-09-20");
-  assert.deepEqual(r.absorvidos.map((c) => c.dataOriginal), ["2026-07-01", "2026-08-01", "2026-09-01"]);
+  assert.deepEqual([...r.absorvidos].map((c) => c.dataOriginal), ["2026-07-01", "2026-08-01", "2026-09-01"]);
   assert.equal(r.proxima.dataOriginal, "2026-10-01");
 });
 
 test("registro retroativo: E anterior ao registro decide a absorção; a geração usa a data do registro", () => {
   const r = close("2026-07-10", "2026-07-20");
-  assert.equal(r.absorvidos.length, 0);
+  assert.equal(r.absorvidos.quantidade, 0);
   assert.equal(r.proxima.dataOriginal, "2026-07-01");
   assert.equal(r.proxima.toleranciaFixadaEm, "2026-07-01");
 });
@@ -69,7 +69,7 @@ test("regra P na geração: próxima atividade futura fixa a tolerância na gera
   assert.equal(futura.proxima.toleranciaDias, 14);
   assert.equal(futura.proxima.toleranciaFixadaEm, "2026-06-20");
   const tardia = close("2026-07-20", "2026-07-20", h);
-  assert.deepEqual(tardia.absorvidos.map((c) => [c.dataOriginal, c.toleranciaDias, c.vencimento]), [["2026-07-01", 3, "2026-07-04"]]);
+  assert.deepEqual([...tardia.absorvidos].map((c) => [c.dataOriginal, c.toleranciaDias, c.vencimento]), [["2026-07-01", 3, "2026-07-04"]]);
   assert.equal(tardia.proxima.dataOriginal, "2026-08-01");
   assert.equal(tardia.proxima.toleranciaDias, 3);
 });
@@ -101,10 +101,10 @@ test("caso-limite C-31: execução própria na mesma data da anterior fica PENDE
 test("tolerância zero na absorção: a data é absorvida a partir do dia seguinte à DO", () => {
   const tol0 = toleranceHistory({ inicialDias: 0 });
   const noDia = close("2026-07-01", "2026-07-01", tol0);
-  assert.equal(noDia.absorvidos.length, 0);
+  assert.equal(noDia.absorvidos.quantidade, 0);
   assert.equal(noDia.proxima.dataOriginal, "2026-07-01");
   const diaSeguinte = close("2026-07-02", "2026-07-02", tol0);
-  assert.deepEqual(diaSeguinte.absorvidos.map((c) => c.dataOriginal), ["2026-07-01"]);
+  assert.deepEqual([...diaSeguinte.absorvidos].map((c) => c.dataOriginal), ["2026-07-01"]);
   assert.equal(diaSeguinte.proxima.dataOriginal, "2026-08-01");
 });
 
@@ -113,7 +113,7 @@ test("D-05.1 pendente: a geração NÃO aplica o limite superior da tolerância"
   const c1 = firstCycle({ calendar: cal, dataGeracao: "2026-05-20", toleranceHistory: tol40 });
   assert.equal(c1.vencimento, "2026-07-11");
   const r = closeCycleAndAdvance({ calendar: cal, n: 1, dataEvento: "2026-07-20", dataGeracao: "2026-07-20", toleranceHistory: tol40 });
-  assert.equal(r.absorvidos.length, 0);
+  assert.equal(r.absorvidos.quantidade, 0);
   assert.equal(r.proxima.dataOriginal, "2026-07-01");
 });
 
@@ -122,9 +122,9 @@ test("D4: absorção longa não tem limite de contagem — todos os ciclos são 
   const tol0 = toleranceHistory({ inicialDias: 0 });
   // 20 anos aberta: o limite antigo (5.000 ciclos) falharia por volta de 13,7 anos.
   const r = closeCycleAndAdvance({ calendar: diario, n: 1, dataEvento: "2046-01-01", dataGeracao: "2046-01-01", toleranceHistory: tol0 });
-  assert.equal(r.absorvidos.length, 7304);
-  assert.equal(r.absorvidos[0].dataOriginal, "2026-01-02");
-  assert.equal(r.absorvidos.at(-1).dataOriginal, "2045-12-31");
+  assert.equal(r.absorvidos.quantidade, 7304);
+  assert.equal(r.absorvidos.ciclo(0).dataOriginal, "2026-01-02");
+  assert.equal(r.absorvidos.ciclo(r.absorvidos.quantidade - 1).dataOriginal, "2045-12-31");
   assert.equal(r.proxima.dataOriginal, "2046-01-01");
 });
 
@@ -139,6 +139,6 @@ test("D4: data fora da faixa do domínio gera erro explícito, sem resultado par
 test("absorção na virada do ano", () => {
   const nov = mvpCalendar({ dataBase: "2026-11-01", periodicidade: { quantidade: 1, unidade: "mes" } });
   const r = closeCycleAndAdvance({ calendar: nov, n: 1, dataEvento: "2027-01-16", dataGeracao: "2027-01-16", toleranceHistory: tol14 });
-  assert.deepEqual(r.absorvidos.map((c) => [c.dataOriginal, c.vencimento]), [["2026-12-01", "2026-12-15"], ["2027-01-01", "2027-01-15"]]);
+  assert.deepEqual([...r.absorvidos].map((c) => [c.dataOriginal, c.vencimento]), [["2026-12-01", "2026-12-15"], ["2027-01-01", "2027-01-15"]]);
   assert.equal(r.proxima.dataOriginal, "2027-02-01");
 });
